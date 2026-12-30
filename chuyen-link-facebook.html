@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chuyển link Facebook sang bài post</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f3f4f6; --card:#fff; --text:#1c1e21; --muted:#5c6370; --line:#d5d9e0; --accent:#0b5fcc; --on-accent:#fff; --err:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#17181a; --card:#222427; --text:#e8eaed; --muted:#a4abb6; --line:#3b3f45; --accent:#7db2ff; --on-accent:#0c1a2e; --err:#ff9c94; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:40px 16px; background:var(--bg); color:var(--text); font:16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; }
+  h1 { font-size:26px; line-height:1.25; margin:0 0 16px; }
+  label { display:block; }
+  .field { font-weight:600; margin-bottom:6px; }
+  textarea { width:100%; min-height:110px; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:inherit; font:inherit; resize:vertical; }
+  .bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin:10px 0 24px; }
+  button, .open { font:inherit; font-weight:600; padding:8px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:inherit; cursor:pointer; text-decoration:none; }
+  .open { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
+  .url { overflow-wrap:anywhere; margin-bottom:12px; }
+  .actions { display:flex; gap:8px; }
+  #msg { color:var(--muted); overflow-wrap:anywhere; }
+  #msg.err { color:var(--err); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chuyển link Facebook sang bài post</h1>
+  <label class="field" for="input">Dán link vào đây (nhiều link thì mỗi link một dòng)</label>
+  <textarea id="input" autofocus spellcheck="false" placeholder="https://www.facebook.com/ID1_ID2 hoặc post/ID1_ID2"></textarea>
+  <div class="bar">
+    <span>Dán 1 link là bài post tự mở ở tab mới.</span>
+    <button type="button" id="clear">Xóa</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <ul id="results"></ul>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const input = $('input'), results = $('results'), msg = $('msg');
+  // Chấp nhận link facebook.com/ID1_ID2 (www, m, web...) , post/ID1_ID2 hoặc chỉ ID1_ID2
+  const PATTERN = /^(?:(?:https?:\/\/)?(?:[\w-]+\.)*facebook\.com)?\/?(?:posts?\/)?(\d+)_(\d+)\/?(?:[?#].*)?$/i;
+
+  function convert(text) {
+    const links = new Set(), bad = [];
+    for (const raw of text.split(/\s+/)) {
+      const token = raw.replace(/^["'“”<(]+|["'“”>),.;]+$/g, '');
+      if (!token) continue;
+      const m = token.match(PATTERN);
+      if (m) links.add(`https://www.facebook.com/${m[1]}/posts/${m[2]}/`);
+      else bad.push(token);
+    }
+    return { links: [...links], bad };
+  }
+
+  async function copy(url, btn) {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const t = document.createElement('textarea');
+      t.value = url;
+      document.body.append(t);
+      t.select();
+      document.execCommand('copy');
+      t.remove();
+      btn.focus();
+    }
+    btn.textContent = 'Đã sao chép';
+    setTimeout(() => btn.textContent = 'Sao chép', 1500);
+  }
+
+  function render() {
+    const { links, bad } = convert(input.value);
+    results.replaceChildren(...links.map(url => {
+      const li = document.createElement('li');
+      const text = document.createElement('div');
+      text.className = 'url';
+      text.textContent = url;
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      const open = document.createElement('a');
+      open.className = 'open';
+      open.href = url;
+      open.target = '_blank';
+      open.rel = 'noopener';
+      open.textContent = 'Mở bài post';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Sao chép';
+      btn.onclick = () => copy(url, btn);
+      actions.append(open, btn);
+      li.append(text, actions);
+      return li;
+    }));
+    msg.className = bad.length ? 'err' : '';
+    msg.textContent = bad.length ? 'Không đúng dạng facebook.com/ID1_ID2 hoặc post/ID1_ID2: ' + bad.join(', ') : '';
+    return links;
+  }
+
+  input.addEventListener('input', render);
+  // Dán đúng 1 link: thay link cũ trong ô và mở bài post ngay
+  input.addEventListener('paste', e => {
+    const text = e.clipboardData.getData('text');
+    const { links, bad } = convert(text);
+    if (links.length !== 1 || bad.length) return;
+    e.preventDefault();
+    input.value = text.trim();
+    render();
+    input.select();
+    window.open(links[0], '_blank', 'noopener');
+  });
+  $('clear').onclick = () => { input.value = ''; render(); input.focus(); };
+</script>
+</body>
+</html>
